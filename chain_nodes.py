@@ -8618,7 +8618,7 @@ def _publish_final_review_preview(
 def _artifact_paths(plan: dict[str, Any], index: int) -> dict[str, str]:
     # UUID-addressed media and revisions are shared; only selection is scoped.
     run_dir = _project_run_dir(plan)
-    return {
+    paths = {
         "run_dir": run_dir,
         "segment": layout_path(os.path.join(run_dir, "segments", "clip_%04d.mp4" % index)),
         "blend_segment": os.path.join(
@@ -8629,6 +8629,10 @@ def _artifact_paths(plan: dict[str, Any], index: int) -> dict[str, str]:
                                    "clip_%04d.safetensors" % index),
         "metadata": os.path.join(_run_dir(plan), "checkpoints", "clip_%04d.json" % index),
     }
+    # Resume reads these before any save, so lost RAM folders are restored here.
+    ram_storage.restore({os.path.dirname(value) for key, value in paths.items()
+                         if key != "run_dir"})
+    return paths
 
 
 def _run_archive_paths(plan: dict[str, Any]) -> dict[str, str]:
@@ -19292,17 +19296,19 @@ class MiniMaxH3ChainSegmentSave:
                                "clean x0 while older checkpoints remain usable."}),
                 "intermediates_in_ram": ("BOOLEAN", {
                     "default": False,
-                    "tooltip": "Write checkpoints, scene videos, blend videos and "
-                               "generated audio to a RAM disk instead of the SSD, "
-                               "and DELETE them all after Assemble finishes the "
-                               "complete chain. Only the final export remains. "
-                               "WARNING: a reboot, power loss or RAM disk removal "
-                               "loses unfinished work. After deletion you cannot "
-                               "resume, retake, upscale or reassemble. A full RAM "
-                               "disk stops generation (about 100 MB per take at "
-                               "512x640, 22 context frames), and its memory is not "
-                               "available to models. Start with a new project. "
-                               "Windows only."}),
+                    "tooltip": "Use the RAM disk for checkpoints, scene videos, "
+                               "blend videos and generated audio, and use the SSD "
+                               "when it is missing or too small. Existing files are "
+                               "copied to the RAM disk and the SSD originals kept. "
+                               "After Assemble finishes the complete chain, the RAM "
+                               "files are DELETED and the originals restored; only "
+                               "the final export keeps the new work. WARNING: a "
+                               "reboot or RAM disk removal loses work made on it. "
+                               "After deletion you cannot resume, retake, upscale "
+                               "or reassemble that work. A full RAM disk stops "
+                               "generation (about 100 MB per take at 512x640, 22 "
+                               "context frames), and its memory is not available "
+                               "to models. Windows only."}),
                 "ram_disk_path": ("STRING", {
                     "default": "R:\\",
                     "tooltip": "Existing folder on your RAM disk. Create the RAM "
@@ -19598,11 +19604,13 @@ class MiniMaxH3ChainSegmentSave:
 
         create_project(os.path.join(_output_root(), "h3_chains", _strict_run_name(plan["run_name"])))
         paths = _artifact_paths(plan, index)
-        if intermediates_in_ram:
-            ram_storage.redirect(
-                [os.path.dirname(paths[key]) for key in (
-                    "segment", "blend_segment", "generated_audio", "checkpoint",
-                    "metadata")], ram_disk_path)
+        ram_fallback = ram_storage.redirect(
+            [os.path.dirname(paths[key]) for key in (
+                "segment", "blend_segment", "generated_audio", "checkpoint",
+                "metadata")], intermediates_in_ram, ram_disk_path)
+        if ram_fallback:
+            _LOG.warning("H3 Chain is saving intermediates on the SSD: %s.",
+                         ram_fallback)
         os.makedirs(os.path.dirname(paths["segment"]), exist_ok=True)
         os.makedirs(os.path.dirname(paths["blend_segment"]), exist_ok=True)
         os.makedirs(os.path.dirname(paths["checkpoint"]), exist_ok=True)
@@ -20133,6 +20141,8 @@ class MiniMaxH3ChainSegmentSave:
             status += "; retired %d verified legacy reference bundle(s)" % len(cache_cleanup)
         if hunt_cleanup and hunt_cleanup["files"]:
             status += "; cleaned %d SelfLift temporary file(s)" % hunt_cleanup["files"]
+        if ram_fallback:
+            status += "; WARNING: intermediates saved on the SSD (%s)" % ram_fallback
         _LOG.info("H3 Chain %s", status)
         ui = {"text": [status]}
         if not _has_downstream_review_gate(dynprompt, unique_id):

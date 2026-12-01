@@ -12,7 +12,16 @@ SSD への書き込みを減らすため、`H3 Chain Segment Save` に次の入�
 - `intermediates_in_ram`(既定 OFF): チェックポイント、シーン動画、ブレンド用動画、生成音声を RAM ディスクに置く
 - `ram_disk_path`: RAM ディスク上の既存フォルダ(例 `R:\`)
 
-全シーンがそろった状態で `Assemble` が成功すると、中間データは削除されます。完成動画は SSD に残ります。
+### 動作
+
+| 状況 (`intermediates_in_ram` が ON) | 保存先 |
+|---|---|
+| `ram_disk_path` がある | RAM。SSD にある中間データは RAM にコピーし、元データは `*.on_ssd` という名前で残す |
+| `ram_disk_path` がない、または空きがコピー分に足りない | SSD(従来どおり)。警告ログと `Segment Save` の結果に理由を表示 |
+| 再起動などで RAM の中身が消えた | リンクを外し、`*.on_ssd` を元の名前に戻す |
+
+全シーンがそろった状態で `Assemble` が成功すると、RAM の中間データは削除され、SSD の元データが元の名前に戻ります。
+RAM で作った分は完成動画だけが残ります。OFF にしても、すでに RAM に移したプロジェクトは RAM を使い続けます。
 
 ### インストール済みの拡張をこのブランチに切り替える(初回のみ)
 
@@ -44,13 +53,13 @@ git switch -c ram-disk-intermediates fork/ram-disk-intermediates
 
 ### 注意
 
-- 再起動、停電、RAM ディスクの取り外しで、未完成の作業は失われます
-- 削除後は、再開、撮り直し、アップスケール、再結合ができません。削除はプロジェクトの全ブランチ、全テイクが対象です
+- 再起動、停電、RAM ディスクの取り外しで、RAM で作った分は失われます(プロジェクトは移す前の状態に戻ります)
+- 削除後は、RAM で作った分の再開、撮り直し、アップスケール、再結合ができません。全ブランチ、全テイクが対象です
 - ディスクが満杯になると生成が止まります(512x640、コンテキスト 22 フレームで 1 テイク約 100MB)
 - 割り当てた容量はモデル用に使えません。メモリが不足すると、ページファイル(SSD)への書き込みが増えます
-- 新しいプロジェクト名で始めてください。中間データがすでに SSD にあるプロジェクトでは使えません
 - チェックポイントの削除画面と容量確認画面は、RAM のプロジェクトでは使えない見込みです
-- ImDisk の実機、Review Gate、ブランチ、ブレンド、アップスケールは未検証です
+- ImDisk の RAM ディスクでは、自動テスト(保存、再開、撮り直し、結合、削除)のみ確認済みです
+- ComfyUI 画面での実生成、Review Gate、ブランチ、ブレンド、アップスケールは未検証です
 
 Build a multi-scene MiniMax H3 video with one reusable sampling graph. Every
 scene can be reviewed, retried, checkpointed, resumed, and assembled later.

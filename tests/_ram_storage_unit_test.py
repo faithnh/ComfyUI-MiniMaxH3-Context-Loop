@@ -111,14 +111,48 @@ class RamStorageTest(unittest.TestCase):
                             for s in segments))
         self.assertEqual(self.ram_files(), [])
 
-    def test_existing_project_and_missing_ram_disk_are_rejected(self):
+    def checkpoint_count(self, root):
+        return len(list(root.rglob("*.safetensors")))
+
+    def test_existing_project_moves_to_ram_and_is_restored(self):
         plan = make_plan("existing_test")
+        first = self.save(plan, 1)
+        original = Path(chain._absolute_output_path(first["checkpoint"]))
+        second = self.save(plan, 2, intermediates_in_ram=True, ram_disk_path=str(self.ram))
+        self.assertEqual(self.checkpoint_count(self.ram), 2)
+        self.assertTrue(ram_storage._target(original.parent))
+
+        output = self.assemble([first, second], plan)
+        self.assertIn("RAM intermediates deleted", output["ui"]["text"][0])
+        self.assertEqual(self.ram_files(), [])
+        self.assertFalse(ram_storage._target(original.parent))
+        self.assertTrue(original.is_file())
+        self.assertEqual(self.checkpoint_count(self.output), 1)
+
+    def test_missing_ram_disk_uses_ssd(self):
+        plan = make_plan("fallback_test")
+        options = {"intermediates_in_ram": True, "ram_disk_path": str(self.ram)}
+        first = self.save(plan, 1)
+        self.save(plan, 2, **options)
+
+        # The RAM disk is gone: the SSD originals come back and are used.
+        shutil.rmtree(self.ram)
+        with self.assertLogs(level="WARNING") as logs:
+            self.save(plan, 2, **options)
+        self.assertIn("saving intermediates on the SSD", " ".join(logs.output))
+        original = Path(chain._absolute_output_path(first["checkpoint"]))
+        self.assertTrue(original.is_file())
+        self.assertFalse(ram_storage._target(original.parent))
+        self.assertEqual(self.checkpoint_count(self.output), 2)
+
+    def test_too_small_ram_disk_uses_ssd(self):
+        plan = make_plan("small_test")
         self.save(plan, 1)
-        with self.assertRaisesRegex(ValueError, "needs a new project"):
-            self.save(plan, 1, intermediates_in_ram=True, ram_disk_path=str(self.ram))
-        with self.assertRaisesRegex(ValueError, "does not exist"):
-            self.save(make_plan("missing_test"), 1, intermediates_in_ram=True,
-                      ram_disk_path=str(self.base / "absent"))
+        full = shutil._ntuple_diskusage(1, 1, 0)
+        with patch.object(ram_storage.shutil, "disk_usage", return_value=full):
+            self.save(plan, 2, intermediates_in_ram=True, ram_disk_path=str(self.ram))
+        self.assertEqual(self.ram_files(), [])
+        self.assertEqual(self.checkpoint_count(self.output), 2)
 
     def test_other_links_still_escape(self):
         import _winapi

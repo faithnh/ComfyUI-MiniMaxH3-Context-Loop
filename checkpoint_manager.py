@@ -12,10 +12,10 @@ import uuid
 
 try:
     from .chain_layout import state_root, resolve_path, output_path
-    from .ram_storage import realpath
+    from .ram_storage import realpath, restore
 except ImportError:
     from chain_layout import state_root, resolve_path, output_path
-    from ram_storage import realpath
+    from ram_storage import realpath, restore
 from collections import defaultdict, deque
 from datetime import datetime, timezone
 from typing import Any
@@ -243,6 +243,8 @@ class CheckpointGraphManager:
         path = realpath(os.path.join(self.chains_root, run))
         if not self._inside(self.output_root, path):
             raise ValueError("H3 checkpoint run path escapes the output directory.")
+        restore(resolve_path(os.path.join(path, name)) for name in (
+            "segments", "checkpoints", "generated_audio", "blend_segments"))
         return state_root(path), run
 
     def _artifact_path(self, value: Any) -> str:
