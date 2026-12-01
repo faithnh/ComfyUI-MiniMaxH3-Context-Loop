@@ -13,12 +13,14 @@ import uuid
 
 if __package__:
     from .chain_layout import create_project, state_root
+    from .ram_storage import realpath
     from .branch_scope import branch_id, working_directory, branch_scope
     from .checkpoint_manager import checkpoint_run_lock, CheckpointGraphManager
     from .branch_authoring_recovery import recover_authoring
     from .processing_persistence import atomic_json, sync_directory
 else:
     from chain_layout import create_project, state_root
+    from ram_storage import realpath
     from branch_scope import branch_id, working_directory, branch_scope
     from checkpoint_manager import checkpoint_run_lock, CheckpointGraphManager
     from branch_authoring_recovery import recover_authoring
@@ -39,7 +41,7 @@ class WorkingBranches:
     def _path(self, selected):
         selected = branch_id(selected)
         path = self.folder / ("main.json" if selected == "main" else selected + "/branch.json")
-        if not path.resolve().is_relative_to(self.root):
+        if not Path(realpath(path)).is_relative_to(self.root):
             raise ValueError("H3 branch metadata escapes the project.")
         return path
 
@@ -85,7 +87,7 @@ class WorkingBranches:
         for path in sorted(directory.glob("clip_????.json")):
             if not re.fullmatch(r"clip_[0-9]{4}\.json", path.name):
                 continue
-            if not path.resolve().is_relative_to(self.root):
+            if not Path(realpath(path)).is_relative_to(self.root):
                 raise ValueError("Branch checkpoint metadata escapes the project.")
             result[int(path.stem[5:])] = self._read(path)
         return result
@@ -140,7 +142,7 @@ class WorkingBranches:
                     if not self._retirement(path.name):
                         records.append(self._load_record(path.name))
         default_path = self.folder / "default.json"
-        if not default_path.resolve().is_relative_to(self.root):
+        if not Path(realpath(default_path)).is_relative_to(self.root):
             raise ValueError("H3 branch metadata escapes the project.")
         records[1:] = sorted(records[1:], key=lambda item: (item.get("created_at", ""), item["id"]))
         default = self._read(default_path).get("branch_id") if default_path.exists() else "main"
@@ -178,7 +180,7 @@ class WorkingBranches:
             current /= part
             if current.is_symlink():
                 raise ValueError("Branch cleanup cannot follow symlinks.")
-        if not path.resolve().is_relative_to(self.root):
+        if not Path(realpath(path)).is_relative_to(self.root):
             raise ValueError("Branch cleanup path escapes the project.")
         return path
 
@@ -355,7 +357,7 @@ class WorkingBranches:
                 # Keep the exact pre-recovery record, not a reconstructed copy.
                 raw = self._load_record(selected)
                 backup = self.folder / "authoring_backups" / selected / (self._digest(raw) + ".json")
-                if not backup.resolve().is_relative_to(self.root):
+                if not Path(realpath(backup)).is_relative_to(self.root):
                     raise ValueError("Branch authoring backup escapes the project.")
                 if not backup.exists():
                     self._write(backup, raw)
@@ -464,7 +466,7 @@ class WorkingBranches:
             self.load(selected)
             if selected == "main":
                 self.show_original()
-            if not (self.folder / "default.json").resolve().is_relative_to(self.root):
+            if not Path(realpath(self.folder / "default.json")).is_relative_to(self.root):
                 raise ValueError("H3 branch metadata escapes the project.")
             self._write(self.folder / "default.json", {"branch_id": selected})
         return self.listing()

@@ -383,7 +383,10 @@
     {
       "key": "n29",
       "type": "MiniMaxH3ChainSegmentSave",
-      "settings": {},
+      "settings": {
+        "intermediates_in_ram": false,
+        "ram_disk_path": "R:\\"
+      },
       "inputs": {
         "state": [
           "n14",

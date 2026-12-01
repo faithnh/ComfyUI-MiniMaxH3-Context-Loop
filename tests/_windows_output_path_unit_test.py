@@ -39,12 +39,14 @@ def chain_paths(os_module, output_root, input_root):
         with (patch.object(chain_layout, "os", os_module),
               patch.object(chain_layout, "Path", pathlib.PureWindowsPath
                            if os_module.sep == "\\" else pathlib.Path),
-              patch.object(chain_layout, "_layout", return_value=None)):
+              patch.object(chain_layout, "_layout", return_value=None),
+              patch.object(chain_layout, "realpath", os_module.path.realpath)):
             return chain_layout.output_path(root, address)
 
     namespace = {
         "os": os_module,
         "layout_output_path": layout_output_path,
+        "ram_storage": types.SimpleNamespace(realpath=os_module.path.realpath),
         "folder_paths": types.SimpleNamespace(
             get_output_directory=lambda: output_root,
             get_input_directory=lambda: input_root),
@@ -127,6 +129,8 @@ def windows_checks():
             for module in (asset_store, run_manager, project_assets,
                            checkpoint_manager, branch_scope, chain_layout):
                 stack.enter_context(patch.object(module, "os", win))
+            for module in (checkpoint_manager, chain_layout):
+                stack.enter_context(patch.object(module, "realpath", win.path.realpath))
             stack.enter_context(patch.object(chain_layout, "Path", pathlib.PureWindowsPath))
             stack.enter_context(patch.object(chain_layout, "_layout", return_value=None))
             assets = asset_store.RunAssetStore(output, inputs)

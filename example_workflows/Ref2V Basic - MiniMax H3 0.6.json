@@ -1075,7 +1075,7 @@
       ],
       "size": [
         460,
-        220
+        232
       ],
       "flags": {},
       "order": 19,
@@ -1130,7 +1130,10 @@
       "properties": {
         "Node name for S&R": "MiniMaxH3ChainSegmentSave"
       },
-      "widgets_values": []
+      "widgets_values": [
+        false,
+        "R:\\"
+      ]
     },
     {
       "id": 21,
@@ -2218,7 +2221,7 @@
         4680,
         90,
         540,
-        700
+        712
       ],
       "color": "#393f58",
       "font_size": 24,

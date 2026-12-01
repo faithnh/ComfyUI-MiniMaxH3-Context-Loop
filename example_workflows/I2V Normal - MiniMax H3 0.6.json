@@ -1049,7 +1049,7 @@
       ],
       "size": [
         460,
-        220
+        232
       ],
       "flags": {},
       "order": 19,
@@ -1104,7 +1104,10 @@
       "properties": {
         "Node name for S&R": "MiniMaxH3ChainSegmentSave"
       },
-      "widgets_values": []
+      "widgets_values": [
+        false,
+        "R:\\"
+      ]
     },
     {
       "id": 21,
@@ -1362,7 +1365,7 @@
       "type": "MiniMaxH3ChainReview",
       "pos": [
         5310,
-        500
+        512
       ],
       "size": [
         760,
@@ -2228,7 +2231,7 @@
         5270,
         90,
         840,
-        1330
+        1342
       ],
       "color": "#394c49",
       "font_size": 24,

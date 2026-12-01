@@ -10,6 +10,11 @@ import json
 import os
 from pathlib import Path
 
+try:
+    from .ram_storage import realpath
+except ImportError:
+    from ram_storage import realpath
+
 
 FORMAT = "h3_directory_layout"
 VERSION = 1
@@ -184,8 +189,8 @@ def output_path(output_root, address):
         layout = _layout(str(local_project))
         if layout and str(saved_project) in layout.get("legacy_project_roots", []):
             path = local_project / path.relative_to(saved_project)
-    resolved = os.path.realpath(resolve_path(path))
-    root = os.path.realpath(output_root)
+    resolved = realpath(resolve_path(path))
+    root = realpath(output_root)
     try:
         contained = os.path.commonpath((root, resolved)) == root
     except ValueError:

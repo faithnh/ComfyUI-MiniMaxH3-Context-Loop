@@ -12,8 +12,10 @@ import uuid
 
 try:
     from .chain_layout import state_root, resolve_path, output_path
+    from .ram_storage import realpath
 except ImportError:
     from chain_layout import state_root, resolve_path, output_path
+    from ram_storage import realpath
 from collections import defaultdict, deque
 from datetime import datetime, timezone
 from typing import Any
@@ -174,7 +176,7 @@ def _strict_run_name(value: Any) -> str:
 
 def checkpoint_run_lock(output_root: str, run_name: Any) -> _RunMutationLock:
     """Return the cross-process mutation lock shared by save and delete."""
-    root = os.path.realpath(os.path.abspath(output_root))
+    root = realpath(os.path.abspath(output_root))
     run = _strict_run_name(run_name)
     key = (root, run)
     with _RUN_LOCKS_GUARD:
@@ -225,8 +227,8 @@ class CheckpointGraphManager:
     """Build lineage graphs and remove only dependency-free revisions."""
 
     def __init__(self, output_root: str):
-        self.output_root = os.path.realpath(os.path.abspath(output_root))
-        self.chains_root = os.path.realpath(os.path.join(
+        self.output_root = realpath(os.path.abspath(output_root))
+        self.chains_root = realpath(os.path.join(
             self.output_root, "h3_chains"))
 
     @staticmethod
@@ -238,7 +240,7 @@ class CheckpointGraphManager:
 
     def _run_dir(self, run_name: Any) -> tuple[str, str]:
         run = _strict_run_name(run_name)
-        path = os.path.realpath(os.path.join(self.chains_root, run))
+        path = realpath(os.path.join(self.chains_root, run))
         if not self._inside(self.output_root, path):
             raise ValueError("H3 checkpoint run path escapes the output directory.")
         return state_root(path), run
@@ -375,7 +377,7 @@ class CheckpointGraphManager:
             match = _ACTIVE.fullmatch(filename)
             if match is None:
                 continue
-            path = os.path.realpath(os.path.join(checkpoint_dir, filename))
+            path = realpath(os.path.join(checkpoint_dir, filename))
             try:
                 metadata = self._read_json(path)
                 segment = metadata.get("segment")
@@ -394,7 +396,7 @@ class CheckpointGraphManager:
         adopted = 0
         for scene in sorted(active):
             revision, metadata, pointer_path = active[scene]
-            sidecar = os.path.realpath(os.path.join(
+            sidecar = realpath(os.path.join(
                 checkpoint_dir, "clip_%04d.%s.json" % (scene, revision)))
             if os.path.isfile(sidecar):
                 continue
@@ -643,7 +645,7 @@ class CheckpointGraphManager:
                 match = _REVISION.fullmatch(filename)
                 if match is None:
                     continue
-                metadata_path = os.path.realpath(os.path.join(
+                metadata_path = realpath(os.path.join(
                     checkpoint_dir, filename))
                 try:
                     metadata = self._read_json(metadata_path)
@@ -980,7 +982,7 @@ class CheckpointGraphManager:
     def _artifacts(self, scan: dict[str, Any], record: dict[str, Any]
                    ) -> list[dict[str, Any]]:
         run_dir = scan["run_dir"]
-        allowed_roots = [os.path.realpath(resolve_path(os.path.join(run_dir, name))) for name in (
+        allowed_roots = [realpath(resolve_path(os.path.join(run_dir, name))) for name in (
             "segments", "checkpoints", "generated_audio", "blend_segments",
             "reviews", "recovery_archives")]
         paths: dict[str, tuple[str, bool]] = {
@@ -1007,15 +1009,15 @@ class CheckpointGraphManager:
             for candidate in scan["review_names"]:
                 if candidate.startswith(prefix) and candidate.endswith(
                         ".review.mp4"):
-                    path = os.path.realpath(os.path.join(
+                    path = realpath(os.path.join(
                         scan["review_dir"], candidate))
                     paths[path] = ("review_preview", shared)
 
         expected_prefix = "clip_%04d.%s" % (
             record["scene"], record["revision"])
-        expected_archive_root = os.path.realpath(os.path.join(
+        expected_archive_root = realpath(os.path.join(
             run_dir, "recovery_archives", record["revision"]))
-        recovery_root = os.path.realpath(os.path.join(
+        recovery_root = realpath(os.path.join(
             run_dir, "recovery_archives"))
         # Older saves reference the mutable Run-level snapshots. They are
         # valid recovery references, but never belong to one revision (even
@@ -1026,7 +1028,7 @@ class CheckpointGraphManager:
             kind: os.path.join(run_dir, key + ".json")
             for key, kind in _ARCHIVE_KEYS.items()
         }
-        canonical = os.path.realpath(os.path.join(
+        canonical = realpath(os.path.join(
             scan["checkpoint_dir"], "clip_%04d.json" % record["scene"]))
         artifacts = []
         for path, (kind, shared) in sorted(paths.items()):
@@ -1129,7 +1131,7 @@ class CheckpointGraphManager:
             self, scan: dict[str, Any], record: dict[str, Any]
     ) -> dict[str, Any]:
         """Describe the mutable pointer removed by an active-tip rollback."""
-        path = os.path.realpath(os.path.join(
+        path = realpath(os.path.join(
             scan["pointer_dir"], "clip_%04d.json" % record["scene"]))
         if not self._inside(scan["pointer_dir"], path):
             raise ValueError("Active checkpoint pointer escapes its run directory.")
@@ -1516,7 +1518,7 @@ class CheckpointGraphManager:
         Unreadable snapshots block cleanup rather than risk losing recovery.
         """
         root = os.path.join(scan["run_dir"], "chapters")
-        paths = {os.path.realpath(item["_path"]) for item in artifacts
+        paths = {realpath(item["_path"]) for item in artifacts
                  if item.get("owned")}
 
         def mentions(value: Any) -> bool:
@@ -1657,7 +1659,7 @@ class CheckpointGraphManager:
                     if re.fullmatch(r"[0-9a-f]{32}", name):
                         other_dirs.append((name[:8], os.path.join(branches_dir, name)))
             for title, directory in other_dirs:
-                if os.path.realpath(directory) == os.path.realpath(scan["working_dir"]):
+                if realpath(directory) == realpath(scan["working_dir"]):
                     continue
                 pointer = os.path.join(directory, "checkpoints", "clip_%04d.json" % scene_number)
                 if os.path.isfile(pointer):

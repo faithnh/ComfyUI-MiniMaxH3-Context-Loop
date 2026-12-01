@@ -46,6 +46,7 @@ from .chain_layout import (
     resolve_path as layout_path, state_root as layout_state_root,
     frame_export_directory,
 )
+from . import ram_storage
 
 try:
     import av
@@ -8561,7 +8562,7 @@ def _delete_run_folder(run_name: Any, snapshot: Any,
 
 def _relative_output_path(path: str) -> str:
     return os.path.relpath(
-        os.path.realpath(os.path.abspath(path)), _output_root()).replace(os.sep, "/")
+        ram_storage.realpath(path), _output_root()).replace(os.sep, "/")
 
 
 def _absolute_output_path(path: str) -> str:
@@ -19289,6 +19290,24 @@ class MiniMaxH3ChainSegmentSave:
                                "Saved beside the terminal sampler output so a "
                                "deferred learned upscaler can prefer explicit "
                                "clean x0 while older checkpoints remain usable."}),
+                "intermediates_in_ram": ("BOOLEAN", {
+                    "default": False,
+                    "tooltip": "Write checkpoints, scene videos, blend videos and "
+                               "generated audio to a RAM disk instead of the SSD, "
+                               "and DELETE them all after Assemble finishes the "
+                               "complete chain. Only the final export remains. "
+                               "WARNING: a reboot, power loss or RAM disk removal "
+                               "loses unfinished work. After deletion you cannot "
+                               "resume, retake, upscale or reassemble. A full RAM "
+                               "disk stops generation (about 100 MB per take at "
+                               "512x640, 22 context frames), and its memory is not "
+                               "available to models. Start with a new project. "
+                               "Windows only."}),
+                "ram_disk_path": ("STRING", {
+                    "default": "R:\\",
+                    "tooltip": "Existing folder on your RAM disk. Create the RAM "
+                               "disk yourself; read only when intermediates_in_ram "
+                               "is on."}),
             },
             "hidden": {
                 "prompt": "PROMPT",
@@ -19317,7 +19336,8 @@ class MiniMaxH3ChainSegmentSave:
 
     def save(self, state, images, sampled_latent, audio=None,
              images_with_overlap=None, denoised_latent=None,
-             prompt=None, extra_pnginfo=None, dynprompt=None, unique_id=None):
+             prompt=None, extra_pnginfo=None, dynprompt=None, unique_id=None,
+             intermediates_in_ram=False, ram_disk_path=""):
         from .selflift_selection import BATCH_STATE, validate_save
         validate_save(state, sampled_latent, _output_root())
         finishing = state.get(BATCH_STATE) or {}
@@ -19578,6 +19598,11 @@ class MiniMaxH3ChainSegmentSave:
 
         create_project(os.path.join(_output_root(), "h3_chains", _strict_run_name(plan["run_name"])))
         paths = _artifact_paths(plan, index)
+        if intermediates_in_ram:
+            ram_storage.redirect(
+                [os.path.dirname(paths[key]) for key in (
+                    "segment", "blend_segment", "generated_audio", "checkpoint",
+                    "metadata")], ram_disk_path)
         os.makedirs(os.path.dirname(paths["segment"]), exist_ok=True)
         os.makedirs(os.path.dirname(paths["blend_segment"]), exist_ok=True)
         os.makedirs(os.path.dirname(paths["checkpoint"]), exist_ok=True)
@@ -26873,6 +26898,15 @@ class MiniMaxH3ChainAssemble:
                     "checkpoint cleanup did not finish: %s; final export saved" % exc)
         if checkpoint_cleanup_status:
             copy_status += "; " + checkpoint_cleanup_status
+        if (upscale_manifest is None
+                and manifest.get("format") == "h3_chain_manifest_v3"
+                and manifest.get("selection_complete", True)):
+            try:
+                if ram_storage.release(
+                        os.path.join(_output_root(), "h3_chains", run_name)):
+                    copy_status += "; RAM intermediates deleted"
+            except OSError as exc:
+                copy_status += "; RAM intermediates not deleted: %s" % exc
         gap_status = ("; %d black editorial frames" % editorial_gap_frames
                       if editorial_gap_frames else "")
         trim_status = ("; %d latent-safe frames trimmed" %
