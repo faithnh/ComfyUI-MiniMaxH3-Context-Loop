@@ -4,6 +4,54 @@
 
 # ComfyUI MiniMax H3 Context Loop
 
+## この fork の追加機能: 中間データを RAM ディスクに置く(Windows 専用)
+
+SSD への書き込みを減らすため、`H3 Chain Segment Save` に次の入力を追加しています。
+ブランチは `ram-disk-intermediates` です。
+
+- `intermediates_in_ram`(既定 OFF): チェックポイント、シーン動画、ブレンド用動画、生成音声を RAM ディスクに置く
+- `ram_disk_path`: RAM ディスク上の既存フォルダ(例 `R:\`)
+
+全シーンがそろった状態で `Assemble` が成功すると、中間データは削除されます。完成動画は SSD に残ります。
+
+### インストール済みの拡張をこのブランチに切り替える(初回のみ)
+
+ComfyUI を終了してから、拡張のフォルダで実行します。
+
+```powershell
+git remote add fork https://github.com/faithnh/ComfyUI-MiniMaxH3-Context-Loop.git
+git fetch fork
+git switch -c ram-disk-intermediates fork/ram-disk-intermediates
+```
+
+元に戻すときは `git switch main` です。
+
+### RAM ディスクの準備と起動(ImDisk)
+
+1. [ImDisk Toolkit](https://sourceforge.net/projects/imdisk-toolkit/) の `install.bat` を管理者として実行する(初回のみ)
+2. **管理者の** PowerShell で RAM ディスクを作る(再起動するたびに必要)
+
+   ```powershell
+   imdisk -a -t file -o awe -s 8G -m R: -p "/fs:ntfs /q /y"
+   imdisk -l -m R:
+   ```
+
+   `-o awe` は `-t file` 専用です(`-t vm` と併用するとエラー)。`awealloc` のエラーが出る場合は `net start awealloc` を先に実行します。
+
+3. ComfyUI を起動し、`Segment Save` の `intermediates_in_ram` を ON にする
+
+取り外すときは、ComfyUI を終了してから `imdisk -d -m R:` を実行します(中身は消えます)。
+
+### 注意
+
+- 再起動、停電、RAM ディスクの取り外しで、未完成の作業は失われます
+- 削除後は、再開、撮り直し、アップスケール、再結合ができません。削除はプロジェクトの全ブランチ、全テイクが対象です
+- ディスクが満杯になると生成が止まります(512x640、コンテキスト 22 フレームで 1 テイク約 100MB)
+- 割り当てた容量はモデル用に使えません。メモリが不足すると、ページファイル(SSD)への書き込みが増えます
+- 新しいプロジェクト名で始めてください。中間データがすでに SSD にあるプロジェクトでは使えません
+- チェックポイントの削除画面と容量確認画面は、RAM のプロジェクトでは使えない見込みです
+- ImDisk の実機、Review Gate、ブランチ、ブレンド、アップスケールは未検証です
+
 Build a multi-scene MiniMax H3 video with one reusable sampling graph. Every
 scene can be reviewed, retried, checkpointed, resumed, and assembled later.
 
